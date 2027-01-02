@@ -180,6 +180,17 @@ class raw_env(AECEnv, EzPickle):
     ):
         EzPickle.__init__(self, num_actions, max_cycles, render_mode, screen_height)
         super().__init__()
+        if num_actions is None:
+            num_actions = 3
+        assert not isinstance(num_actions, bool) and isinstance(
+            num_actions, (int, np.integer)
+        ), "The number of actions must be an integer."
+        num_actions = int(num_actions)
+        if max_cycles is not None:
+            assert not isinstance(max_cycles, bool) and isinstance(
+                max_cycles, (int, np.integer)
+            ), "max_cycles must be an integer or None."
+            max_cycles = int(max_cycles)
         self.max_cycles = max_cycles
 
         # number of actions must be odd and at least 3
@@ -204,7 +215,7 @@ class raw_env(AECEnv, EzPickle):
         }
 
         self.render_mode = render_mode
-        self.screen_height = screen_height
+        self.screen_height = 800 if screen_height is None else screen_height
         self.screen = None
 
         if self.render_mode == "human":
@@ -230,6 +241,16 @@ class raw_env(AECEnv, EzPickle):
 
         screen_height = self.screen_height
         screen_width = int(screen_height * 5 / 14)
+
+        if not pygame.font.get_init():
+            pygame.font.init()
+        if self.screen is None:
+            if self.render_mode == "human":
+                pygame.display.init()
+                self.screen = pygame.display.set_mode((screen_width, screen_height))
+                pygame.display.set_caption("Rock Paper Scissors")
+            else:
+                self.screen = pygame.Surface((screen_width, screen_height))
 
         # Load and all of the necessary images
         paper = get_image(os.path.join("img", "Paper.png"))
@@ -431,18 +452,19 @@ class raw_env(AECEnv, EzPickle):
 
         self.num_moves = 0
 
-        screen_height = self.screen_height
-        screen_width = int(screen_height * 5 / 14)
+        if self.render_mode is not None:
+            screen_height = self.screen_height
+            screen_width = int(screen_height * 5 / 14)
 
-        if self.render_mode is not None and self.screen is None:
-            pygame.font.init()
+            if self.screen is None:
+                pygame.font.init()
 
-        if self.render_mode == "human":
-            pygame.display.init()
-            self.screen = pygame.display.set_mode((screen_width, screen_height))
-            pygame.display.set_caption("Rock Paper Scissors")
-        else:
-            self.screen = pygame.Surface((screen_width, screen_height))
+            if self.render_mode == "human":
+                pygame.display.init()
+                self.screen = pygame.display.set_mode((screen_width, screen_height))
+                pygame.display.set_caption("Rock Paper Scissors")
+            else:
+                self.screen = pygame.Surface((screen_width, screen_height))
 
     def step(self, action):
         if (
@@ -479,7 +501,8 @@ class raw_env(AECEnv, EzPickle):
             self.num_moves += 1
 
             self.truncations = dict.fromkeys(
-                self.agents, self.num_moves >= self.max_cycles
+                self.agents,
+                self.max_cycles is not None and self.num_moves >= self.max_cycles,
             )
             for i in self.agents:
                 self.observations[i] = self.state[
