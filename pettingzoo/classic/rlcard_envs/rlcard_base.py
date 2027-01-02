@@ -45,22 +45,22 @@ class RLCardBase(AECEnv):
             self._dtype = dtype
 
         self.observation_spaces = self._convert_to_dict(
-            [
-                spaces.Dict(
-                    {
-                        "observation": spaces.Box(
-                            low=0.0, high=1.0, shape=obs_shape, dtype=self._dtype
-                        ),
-                        "action_mask": spaces.Box(
-                            low=0, high=1, shape=(self.env.num_actions,), dtype=np.int8
-                        ),
-                    }
-                )
-                for _ in range(self.num_agents)
-            ]
+            [self._build_observation_space(obs_shape) for _ in range(self.num_agents)]
         )
         self.action_spaces = self._convert_to_dict(
             [spaces.Discrete(self.env.num_actions) for _ in range(self.num_agents)]
+        )
+
+    def _build_observation_space(self, obs_shape):
+        return spaces.Dict(
+            {
+                "observation": spaces.Box(
+                    low=0.0, high=1.0, shape=obs_shape, dtype=self._dtype
+                ),
+                "action_mask": spaces.Box(
+                    low=0, high=1, shape=(self.env.num_actions,), dtype=np.int8
+                ),
+            }
         )
 
     def observation_space(self, agent):
@@ -70,6 +70,16 @@ class RLCardBase(AECEnv):
         return self.action_spaces[agent]
 
     def _seed(self, seed=None):
+        if seed is not None:
+            if isinstance(seed, bool) or not isinstance(seed, (int, np.integer)):
+                raise ValueError(
+                    f"Seed must be a non-negative integer or None, got {seed!r}."
+                )
+            seed = int(seed)
+            if seed < 0:
+                raise ValueError(
+                    f"Seed must be a non-negative integer or None, got {seed}."
+                )
         config = {
             "allow_step_back": False,
             "seed": seed,

@@ -131,29 +131,24 @@ class raw_env(TexasHoldem, EzPickle):
     ):
         EzPickle.__init__(self, num_players, render_mode, screen_height)
         super().__init__(num_players, render_mode, screen_height)
-        self.observation_spaces = self._convert_to_dict(
-            [
-                spaces.Dict(
-                    {
-                        "observation": spaces.Box(
-                            low=np.zeros(
-                                54,
-                            ),
-                            high=np.append(
-                                np.ones(
-                                    52,
-                                ),
-                                [100, 100],
-                            ),
-                            dtype=np.float32,
-                        ),
-                        "action_mask": spaces.Box(
-                            low=0, high=1, shape=(self.env.num_actions,), dtype=np.int8
-                        ),
-                    }
-                )
-                for _ in range(self.num_agents)
-            ]
-        )
-
         self.caption = "Texas Hold'em No Limit"
+
+    def _build_observation_space(self, obs_shape):
+        dtype = self._dtype
+        return spaces.Dict(
+            {
+                "observation": spaces.Box(
+                    low=np.zeros(obs_shape, dtype=dtype),
+                    high=np.concatenate(
+                        (
+                            np.ones(52, dtype=dtype),
+                            np.full(2, 100.0, dtype=dtype),
+                        )
+                    ),
+                    dtype=dtype,
+                ),
+                "action_mask": spaces.Box(
+                    low=0, high=1, shape=(self.env.num_actions,), dtype=np.int8
+                ),
+            }
+        )
