@@ -405,8 +405,8 @@ class raw_env(AECEnv[AgentID, ObsType, ActionType], EzPickle):
         background.blit(floor_patch1, (1000, 250))
         return background
 
-    def _build_observation_spaces(self) -> dict[AgentID, gymnasium.spaces.Space[Any]]:
-        """Create and return the observation spaces for the object."""
+    def _build_agent_observation_space(self) -> gymnasium.spaces.Space[Any]:
+        """Create a fresh observation space instance for a single agent."""
         if self.vector_state:
             if self.sequence_space:
                 shape = [self.vector_width + 1]
@@ -416,13 +416,17 @@ class raw_env(AECEnv[AgentID, ObsType, ActionType], EzPickle):
             box_space = Box(low=-1.0, high=1.0, shape=shape, dtype=np.float64)
 
             if self.sequence_space:
-                obs_space: Box | Sequence = Sequence(space=box_space, stack=True)
-            else:
-                obs_space = box_space
-        else:  # image space
-            obs_space = Box(low=0, high=255, shape=[512, 512, 3], dtype=np.uint8)
+                return Sequence(space=box_space, stack=True)
+            return box_space
+        # image space
+        return Box(low=0, high=255, shape=[512, 512, 3], dtype=np.uint8)
 
-        return dict.fromkeys(self.possible_agents, obs_space)
+    def _build_observation_spaces(self) -> dict[AgentID, gymnasium.spaces.Space[Any]]:
+        """Create and return the observation spaces for the object."""
+        return {
+            agent: self._build_agent_observation_space()
+            for agent in self.possible_agents
+        }
 
     def _build_action_spaces(self) -> dict[AgentID, gymnasium.spaces.Space[Any]]:
         """Create and return the action spaces for the object."""
