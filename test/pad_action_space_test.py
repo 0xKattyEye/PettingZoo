@@ -170,3 +170,94 @@ def test_aec_api():
 
 def test_parallel_api():
     parallel_api_test(PadActionSpaceParallelV1(DummyParallel(discrete)), num_cycles=5)
+
+
+@pytest.mark.parametrize(
+    ("low", "high", "dtype", "action", "expected_0", "expected_1"),
+    [
+        (
+            -1.0,
+            1.0,
+            np.float32,
+            np.array([2.0, 0.5, -0.5], dtype=np.float64),
+            [1.0, 0.5],
+            [1.0],
+        ),
+        (
+            -1.0,
+            1.0,
+            np.float32,
+            [0.25, 2.0, -2.0],
+            [0.25, 1.0],
+            [0.25],
+        ),
+        (
+            -1.0,
+            1.0,
+            np.float32,
+            np.array([1e300, -1e300, 0.0], dtype=np.float64),
+            [1.0, -1.0],
+            [1.0],
+        ),
+        (
+            0,
+            10,
+            np.int16,
+            np.array([15.7, -3.2, 4.0], dtype=np.float64),
+            [10, 0],
+            [10],
+        ),
+        (
+            0,
+            255,
+            np.uint8,
+            np.array([300, -10, 42], dtype=np.int64),
+            [255, 0],
+            [255],
+        ),
+    ],
+)
+def test_unpad_box_preserves_space_dtype(
+    low, high, dtype, action, expected_0, expected_1
+):
+    spaces = {
+        "agent_0": Box(low=low, high=high, shape=(2,), dtype=dtype),
+        "agent_1": Box(low=low, high=high, shape=(1,), dtype=dtype),
+    }
+    inner = DummyParallel(spaces.__getitem__)
+    env = PadActionSpaceParallelV1(inner)
+    env.reset()
+    env.step({"agent_0": action, "agent_1": action})
+
+    for agent, expected in (("agent_0", expected_0), ("agent_1", expected_1)):
+        received = inner.received[agent]
+        assert received.dtype == dtype
+        assert spaces[agent].contains(received)
+        np.testing.assert_array_equal(received, np.array(expected, dtype=dtype))
+
+
+def test_unpad_box_preserves_nan_in_retained_dimensions():
+    spaces = {
+        "agent_0": Box(low=-1.0, high=1.0, shape=(2,), dtype=np.float32),
+        "agent_1": Box(low=-1.0, high=1.0, shape=(1,), dtype=np.float32),
+    }
+    inner = DummyAEC(spaces.__getitem__)
+    env = PadActionSpaceV1(inner)
+    env.reset()
+    env.step(np.array([np.nan, 0.5], dtype=np.float32))
+    received = inner.received["agent_0"]
+    assert received.dtype == np.float32
+    assert np.isnan(received[0])
+    assert received[1] == np.float32(0.5)
+
+
+@pytest.mark.parametrize(("action", "expected"), [(1.5, 1), (True, 1), (False, 1)])
+def test_unpad_discrete_maps_non_integer_to_start(action, expected):
+    spaces = {"agent_0": Discrete(4), "agent_1": Discrete(2, start=1)}
+    inner = DummyParallel(spaces.__getitem__)
+    env = PadActionSpaceParallelV1(inner)
+    env.reset()
+    env.step({"agent_0": 2, "agent_1": action})
+    received = inner.received["agent_1"]
+    assert received == expected
+    assert spaces["agent_1"].contains(received)

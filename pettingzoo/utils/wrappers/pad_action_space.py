@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 from gymnasium.spaces import Box, Discrete, Space
@@ -19,12 +19,20 @@ def _unpad_action(space: Space[Any], action: Any) -> Any:
     if action is None:
         return None
     if isinstance(space, Discrete):
-        # an action only another agent has maps to this agent's first action
+        # an action outside this agent's range (or non-integer) maps to its first action
         start = int(space.start)
-        return action if start <= int(action) < start + int(space.n) else space.start
+        if (
+            isinstance(action, (int, np.integer))
+            and not isinstance(action, (bool, np.bool_))
+            and start <= int(action) < start + int(space.n)
+        ):
+            return int(action)
+        return space.start
     assert isinstance(space, Box)
     unpadded = np.asarray(action)[tuple(slice(0, dim) for dim in space.shape)]
-    return np.clip(unpadded, space.low, space.high)
+    clipped = np.clip(unpadded, space.low, space.high)
+    dtype = cast("type[np.floating[Any] | np.integer[Any]]", np.dtype(space.dtype).type)
+    return np.asarray(clipped, dtype=dtype)
 
 
 class PadActionSpaceV1(BaseWrapper[AgentID, ObsType, Any]):
